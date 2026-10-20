@@ -2564,7 +2564,7 @@ async function _clearFirestoreCache(){
     var _deleted = 0;
     for(var i=0; i<_dbs.length; i++){
       var name = _dbs[i].name || '';
-      if(name.indexOf('firestore') !== -1 || name.indexOf('firebase') !== -1){
+      if(name.indexOf('school-hamza-system') !== -1){ // كاش هذا النظام فقط — لا تمسح بيانات الأنظمة الأخرى أو جلسات الدخول
         indexedDB.deleteDatabase(name);
         _deleted++;
         console.log('🗑️ Deleted IDB:', name);
