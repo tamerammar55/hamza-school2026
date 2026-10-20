@@ -73,6 +73,13 @@ if(typeof firebase==="undefined"){ console.error("Firebase SDK not loaded!"); }
 else{
   firebase.initializeApp(firebaseConfig);
   window._fbReady = true;
+
+/* === إصلاح التشغيل المتزامن للأنظمة: تحرير اتصال Firestore عند ترك التبويب في الخلفية === */
+(function(){ try{ var fdb=firebase.firestore(), t=null, off=false;
+  document.addEventListener('visibilitychange',function(){ clearTimeout(t);
+    if(document.hidden){ t=setTimeout(function(){ fdb.disableNetwork().then(function(){off=true;}).catch(function(){}); },30000); }
+    else if(off){ off=false; fdb.enableNetwork().catch(function(){}); } });
+}catch(e){} })();
   // إطلاق حدث جاهزية Firebase
   window.dispatchEvent(new Event("firebaseReady"));
 }
