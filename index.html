@@ -1288,7 +1288,7 @@ function dirLogin(){
   var p = (document.getElementById('dirP')||{}).value||'';
   var err = document.getElementById('dirErr');
   if(!u||!p){ if(err) err.textContent='❌ أدخل اسم المستخدم وكلمة المرور'; return; }
-  if(u.trim()==='admin' && p.trim()==='admin'){
+  if(u.trim()==='admin' && p.trim()==='admin123'){
     document.getElementById('directorLogin').style.display = 'none';
     var dc = document.getElementById('directorContent');
     if(dc) dc.style.display = 'block';
