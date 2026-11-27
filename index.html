@@ -3932,22 +3932,22 @@ exportClassReports = async function(cls){
     var st=students[i], pct=Math.round(((i+1)/total)*100);
     set('_expBar',pct+'%',1); set('_expPct',pct+'%'); set('_expMsg','📄 '+st.name); set('_expCnt',(i+1)+' / '+total);
     var fName=PR_fileName(st); if(used[fName]) fName=fName.replace('.pdf',' ('+st.id+').pdf'); used[fName]=1;
-    var folder=(st.class||'').replace(/\//g,'-');
+    var folder='التقارير الشهرية - '+month;
     try{
       var blob=await PR_pdfBlob(st);
       zip.file(folder+'/'+fName, blob);
-      list.push({'رقم الطالب':st.id,'اسم الطالب':st.name,'الصف':st.class,'رقم الهاتف':st.phone||'','اسم الملف':fName,'المجلد':folder,'رابط التقرير':'','نص الرسالة':''});
-    }catch(e){ console.warn('PDF error for '+st.name,e); list.push({'رقم الطالب':st.id,'اسم الطالب':st.name,'الصف':st.class,'رقم الهاتف':st.phone||'','اسم الملف':'❌ فشل التوليد','المجلد':folder,'رابط التقرير':'','نص الرسالة':''}); }
+      list.push({'رقم الطالب':st.id,'اسم الطالب':st.name,'الصف':st.class,'رقم الهاتف':st.phone||'','اسم الملف':fName,'رابط التقرير':'','نص الرسالة':''});
+    }catch(e){ console.warn('PDF error for '+st.name,e); list.push({'رقم الطالب':st.id,'اسم الطالب':st.name,'الصف':st.class,'رقم الهاتف':st.phone||'','اسم الملف':'❌ فشل التوليد','رابط التقرير':'','نص الرسالة':''}); }
     await new Promise(function(r){ setTimeout(r,30); });
   }
   if(window._expCancel) return;
   set('_expMsg','🗜️ جاري ضغط الملفات...');
   try{
     if(typeof XLSX!=='undefined'){
-      var ws=XLSX.utils.json_to_sheet(list); ws['!cols']=[{wch:14},{wch:32},{wch:8},{wch:12},{wch:40},{wch:8},{wch:45},{wch:60}];
+      var ws=XLSX.utils.json_to_sheet(list); ws['!cols']=[{wch:14},{wch:32},{wch:8},{wch:12},{wch:40},{wch:45},{wch:60}];
       ws['!views']=[{RTL:true}]; var wb=XLSX.utils.book_new(); wb.Workbook={Views:[{RTL:true}]};
       XLSX.utils.book_append_sheet(wb,ws,'قائمة الإرسال');
-      zip.file('قائمة_الإرسال.xlsx', XLSX.write(wb,{bookType:'xlsx',type:'array'}));
+      zip.file('التقارير الشهرية - '+month+'/قائمة_الإرسال.xlsx', XLSX.write(wb,{bookType:'xlsx',type:'array'}));
     }
     var zBlob=await zip.generateAsync({type:'blob',compression:'DEFLATE',compressionOptions:{level:6}});
     var zName='التقارير_الشهرية_'+(cls==='ALL'?'كل_الصفوف':cls.replace(/\//g,'-'))+'_'+String(month).replace(/\s/g,'_')+'.zip';
