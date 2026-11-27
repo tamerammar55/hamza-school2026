@@ -3758,6 +3758,13 @@ function PR_buildHTML(student){
     +'<div class="kpi"><div class="kl">مواد بتقدير «ممتاز»</div><div class="kv">'+nEx+'<small> / '+subs.length+'</small></div><div class="dots">'+dots(nEx,subs.length)+'</div><div class="ks">من إجمالي المواد المقيّمة</div></div>'
     +'<div class="kpi"><div class="kl">متابعة منصة قطر للتعليم</div><div class="kv">'+nQe+'<small> / '+qeAll.length+'</small></div><div class="dots">'+dots(nQe,qeAll.length)+'</div><div class="ks">مواد يتابعها بانتظام</div></div>'
     +'<div class="kpi"><div class="kl">سلوك صفي إيجابي</div><div class="kv">'+nB+'<small> / '+bAll.length+'</small></div><div class="dots">'+dots(nB,bAll.length)+'</div><div class="ks">بحسب تقدير المعلمين</div></div></div>'
+    +'<div class="sec"><div class="sh"><span class="bar"></span><h3>التفاصيل الأكاديمية لكل مادة</h3></div>'
+    +'<table><thead><tr>'+th+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+(nColsTotal+1)+'" class="abs">لم يتم رصد بيانات هذا الطالب بعد</td></tr>')+'</tbody></table></div>'
+    +(discHTML?'<div class="sec"><div class="sh"><span class="bar"></span><h3>الانضباط المدرسي والتربية البدنية</h3></div>'+discHTML+'</div>':'')+''
+    +'</div><div class="foot"><span>'+E(schName)+' · وزارة التربية والتعليم والتعليم العالي – دولة قطر</span><span>صفحة 1 من 2</span></div></section>';
+
+  var p2='<section class="page"><div class="topline"></div><div class="pc">'
+    +'<div class="ph"><div><div class="n">'+E(student.name)+'</div><div class="m">الصف '+E(student.class)+' · نسب الإنجاز وقراءة الأداء — '+E(month)+'</div></div><img src="'+PR_HEADER_IMG+'"></div>'
     +'<div class="sec charts"><div class="card cbars"><div class="sh"><span class="bar"></span><h3>نسبة الإنجاز في كل مادة</h3><span class="hint"><i></i>متوسط الصف</span></div>'
     +bars+'<div class="axis"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div></div>'
     +'<div class="card crings"><div class="sh"><span class="bar"></span><h3>مكونات التقييم</h3></div><div class="ringrow">'+rings+'</div>'
@@ -3767,14 +3774,8 @@ function PR_buildHTML(student){
     +'<div class="rc s"><h4><span class="ic">✓</span>نقاط القوة</h4><ul>'+li(R.s)+'</ul></div>'
     +'<div class="rc i"><h4><span class="ic">!</span>جوانب تحتاج إلى متابعة</h4><ul>'+li(R.i)+'</ul></div>'
     +'<div class="rc r"><h4><span class="ic">★</span>توصيات لولي الأمر</h4><ul>'+li(R.r)+'</ul></div></div></div>'
-    +'</div><div class="foot"><span>'+E(schName)+' · وزارة التربية والتعليم والتعليم العالي – دولة قطر</span><span>صفحة 1 من 2</span></div></section>';
-
-  var p2='<section class="page"><div class="topline"></div><div class="pc">'
-    +'<div class="ph"><div><div class="n">'+E(student.name)+'</div><div class="m">الصف '+E(student.class)+' · التقرير الشهري — '+E(month)+'</div></div><img src="'+PR_HEADER_IMG+'"></div>'
-    +'<div class="sec"><div class="sh"><span class="bar"></span><h3>التفاصيل الأكاديمية لكل مادة</h3></div>'
-    +'<table><thead><tr>'+th+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+(nColsTotal+1)+'" class="abs">لم يتم رصد بيانات هذا الطالب بعد</td></tr>')+'</tbody></table></div>'
-    +(discHTML?'<div class="sec"><div class="sh"><span class="bar"></span><h3>الانضباط المدرسي والتربية البدنية</h3></div>'+discHTML+'</div>':'')+notesHTML
-    +'<div class="sec card"><div class="sh"><span class="bar"></span><h3>دليل قراءة التقرير</h3></div><div class="legend" style="justify-content:flex-start;margin-bottom:2mm">'+legend+'</div>'
+    +notesHTML
+    +'<div class="sec card"><div class="sh"><span class="bar"></span><h3>دليل قراءة التقرير</h3></div>'
     +'<div class="guide"><div><b>النسبة في كل مادة:</b> مجموع البنود الرقمية مقسومًا على الدرجة الكاملة لها.<br><b>الواجبات الإلكترونية:</b> الواجبات المنجزة على منصة قطر للتعليم.<br><b>التقييمات:</b> الاختبارات القصيرة والأنشطة التقويمية خلال الشهر.</div>'
     +'<div><b>منصة قطر للتعليم:</b> «متابع» تعني دخول الطالب للمنصة وإنجاز المطلوب بانتظام.<br><b>السلوك الصفي:</b> تقدير المعلم لانضباط الطالب ومشاركته داخل الحصة.<br><b>الخط المتقطع في الرسم:</b> متوسط طلاب الصف في المادة نفسها.</div></div></div>'
     +'<div class="sec"><div class="signs">'+signs+'</div>'
