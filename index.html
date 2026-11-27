@@ -3500,10 +3500,12 @@ function PR_readings(d, ca){
   if(ideal.length>=Math.max(3,Math.ceil(d.subjects.length*0.7))) st.push('سلوك صفي إيجابي يُشيد به المعلمون في '+ideal.length+' مواد.');
   // البنود الرقمية المكتملة في جميع المواد
   if(subs.length){
+    var fullN=[];
     subs[0].nums.forEach(function(n0,k){
       var full=subs.every(function(s){ var n=s.nums[k]; return n && n.v!=null && n.v>=n.max; });
-      if(full) st.push('حصل على الدرجة الكاملة في «'+n0.name.replace(/\s*\(.*\)/,'')+'» في جميع المواد.');
+      if(full) fullN.push(n0.name.replace(/\s*\(.*\)/,'').replace('الواجب الورقية','الواجب الورقي').replace('الالكترونية','الإلكترونية'));
     });
+    if(fullN.length) st.push('الدرجة الكاملة في جميع المواد في: '+fullN.join('، ')+'.');
   }
   var adm=d.admin, admBad=[], admWarn=[];
   if(adm && !adm.absent){
@@ -3536,6 +3538,7 @@ function PR_readings(d, ca){
   if(d.avg!=null && d.avg>=90) rc.push('الاستمرار في التحفيز والثناء على تميّزه، وتشجيعه على المشاركة في الأنشطة والمسابقات المدرسية.');
   if(!rc.length) rc.push('الاستمرار في المتابعة المنزلية المنتظمة وتشجيع الابن على المحافظة على مستواه.');
   if(!im.length) im.push('لا توجد ملاحظات جوهرية هذا الشهر — أداء متوازن في جميع الجوانب.');
+  st=st.slice(0,4); im=im.slice(0,4); rc=rc.slice(0,3);
   if(!st.length) st.push('يُظهر الابن استعدادًا للتحسن، ونتطلع إلى تقدمه في الأشهر القادمة بدعمكم.');
   return {s:st, i:im, r:rc};
 }
@@ -3634,6 +3637,15 @@ function PR_css(){
   +'.guide{display:flex;gap:4mm;font-size:8.2pt;line-height:1.65;color:#4A4044}.guide>div{flex:1}.guide b{color:#1F1A1C}'
   +'.signs{display:flex;gap:4mm}.sg{flex:1;text-align:center;border:1px solid #EADFDA;border-radius:10px;padding:2.5mm;background:#FCFAF9}'
   +'.sg .st{font-size:8.5pt;color:'+M+';font-weight:800}.sg .sn{font-size:10.5pt;font-weight:800;margin-top:.8mm}.sg .sl{height:7mm;border-bottom:1px dashed #CFC4C0;margin:0 8mm}'
+  +'.pc{width:100%}'
+  +'.nmark{display:inline-block;margin-right:1.5mm;font-size:6.6pt;font-weight:700;color:'+M+';background:#F7EDF1;border-radius:4px;padding:0 1.2mm;vertical-align:1px}'
+  +'.notes{display:flex;flex-wrap:wrap;gap:2.4mm}'
+  +'.nt{width:calc(50% - 1.2mm);border:1px solid #EADFDA;border-right:3px solid #C2410C;border-radius:8px;padding:2.2mm 3mm 2mm;background:#FFFCFA}'
+  +'.nt.ok{border-right-color:#13795B;background:#FAFDFB}'
+  +'.nt .nh{display:flex;justify-content:space-between;align-items:center;margin-bottom:.8mm}.nt .nh b{font-size:9pt;font-weight:800;color:#1F1A1C}'
+  +'.tag{font-size:7pt;font-weight:800;border-radius:999px;padding:.2mm 2mm}.tag.ok{background:#E3F4EC;color:#13795B}.tag.warn{background:#FDE9DD;color:#B4470E}'
+  +'.nt .q{font-size:8.7pt;line-height:1.6;color:#2B2326}.nt .by{font-size:7.4pt;color:#8A8285;margin-top:.8mm;font-weight:600}'
+  +'.nonotes{font-size:8.6pt;color:#6B6165;background:#FAF8F7;border:1px dashed #E3D9D5;border-radius:8px;padding:2.4mm 3.5mm;text-align:center}'
   +'.ph{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid '+M+';padding-bottom:2mm;margin-top:1mm}'
   +'.ph .n{font-size:12.5pt;font-weight:800}.ph .m{font-size:8.8pt;color:#6B6165;font-weight:600}.ph img{height:13mm}';
 }
@@ -3688,12 +3700,12 @@ function PR_buildHTML(student){
   var th='<th>المادة</th>'+numCols.map(function(c){return '<th>'+E(cleanName(c.name))+'</th>';}).join('')
     +(hasQE?'<th>منصة قطر للتعليم</th>':'')+(hasBeh?'<th>السلوك الصفي</th>':'')
     +otherSels.map(function(n){return '<th>'+E(n)+'</th>';}).join('')
-    +'<th>النسبة</th><th>التقدير</th><th>ملاحظات المعلم</th>';
+    +'<th>النسبة</th><th>التقدير</th>';
   var nColsTotal=numCols.length+(hasQE?1:0)+(hasBeh?1:0)+otherSels.length+2;
   var rows=d.subjects.map(function(x){
-    var sub='<td class="sub"><b>'+E(PR_short(x.subject))+'</b><small>'+E(x.teachers.join(' / '))+'</small></td>';
-    var note='<td class="note">'+(x.note?E(x.note):'<span class="dash">—</span>')+'</td>';
-    if(x.absent) return '<tr>'+sub+'<td colspan="'+nColsTotal+'" class="abs">'+E(x.status)+' — لم يُقيَّم هذا الشهر</td>'+note+'</tr>';
+    var sub='<td class="sub"><b>'+E(PR_short(x.subject))+(x.note?'<span class="nmark" title="توجد ملاحظة">ملاحظة</span>':'')+'</b><small>'+E(x.teachers.join(' / '))+'</small></td>';
+    var note='';
+    if(x.absent) return '<tr>'+sub+'<td colspan="'+nColsTotal+'" class="abs">'+E(x.status)+' — لم يُقيَّم هذا الشهر</td></tr>';
     var cells=numCols.map(function(c,k){ var n=x.nums[k];
       if(!n||n.v==null) return '<td><span class="dash">—</span></td>';
       var f=n.max?n.v/n.max:0, cl=f>=1?'full':(f>=0.6?'mid':'low');
@@ -3704,7 +3716,7 @@ function PR_buildHTML(student){
     return '<tr>'+sub+cells+(hasQE?'<td>'+pill(x.qe)+'</td>':'')+(hasBeh?'<td>'+pill(x.beh)+'</td>':'')
       +otherSels.map(function(n){return '<td>'+pill(selV(n))+'</td>';}).join('')
       +'<td class="pc"><div class="pbar"><span style="width:'+(x.pct||0).toFixed(1)+'%;background:'+gc.c+'"></span></div><b>'+(x.pct==null?'—':PR_fmt(x.pct)+'%')+'</b></td>'
-      +'<td><span class="grade" style="color:'+gc.c+';background:'+gc.bg+'">'+E(gc.name)+'</span></td>'+note+'</tr>';
+      +'<td><span class="grade" style="color:'+gc.c+';background:'+gc.bg+'">'+E(gc.name)+'</span></td></tr>';
   }).join('');
 
   // الانضباط والتربية البدنية
@@ -3715,13 +3727,25 @@ function PR_buildHTML(student){
   var discHTML='';
   if(d.admin) discHTML+='<div class="grp">متابعة الإدارة'+(d.admin.teachers[0]?' — '+E(d.admin.teachers[0]):'')+'</div><div class="disc">'+cards(d.admin)+'</div>';
   if(d.pe) discHTML+='<div class="grp">التربية البدنية'+(d.pe.teachers.length?' — '+E(d.pe.teachers.join(' / ')):'')+'</div><div class="disc">'+cards(d.pe)+'</div>';
-  var extra=[d.admin&&d.admin.note?'الإدارة: '+d.admin.note:'', d.pe&&d.pe.note?'التربية البدنية: '+d.pe.note:''].filter(Boolean).join(' · ');
+  var cleanNote=function(t){ return String(t||'').replace(/^[\s\-–—•*.،,]+/,'').replace(/\s+[\-–—]\s*/g,' – ').replace(/\s{2,}/g,' ').trim(); };
+  var noteTone=function(t){ return /متميز|مميز|ممتاز|ماشاء|ما شاء|بارك|مرتب|نظيف|مبدع|متفوق|أحسن|احسن|رائع|مثالي/.test(t)?'ok':'warn'; };
+  var notes=[];
+  d.subjects.forEach(function(x){ if(x.note) notes.push({t:cleanNote(x.note), subj:PR_short(x.subject), by:x.teachers.join(' / ')}); });
+  if(d.pe&&d.pe.note) notes.push({t:cleanNote(d.pe.note), subj:'التربية البدنية', by:d.pe.teachers.join(' / ')});
+  if(d.admin&&d.admin.note) notes.push({t:cleanNote(d.admin.note), subj:'متابعة الإدارة', by:d.admin.teachers.join(' / ')});
+  notes=notes.filter(function(n){return n.t && !/^غائب$/.test(n.t);});
+  var notesHTML='<div class="sec"><div class="sh"><span class="bar"></span><h3>ملاحظات المعلمين</h3>'
+    +(notes.length?'<span class="hint">'+notes.length+(notes.length>2&&notes.length<11?' ملاحظات':' ملاحظة')+'</span>':'')+'</div>'
+    +(notes.length?'<div class="notes">'+notes.map(function(n){ var tn=noteTone(n.t);
+        return '<div class="nt '+tn+'"><div class="nh"><b>'+E(n.subj)+'</b><span class="tag '+tn+'">'+(tn==='ok'?'إشادة':'للمتابعة')+'</span></div>'
+          +'<div class="q">'+E(n.t)+'</div><div class="by">'+E(n.by)+'</div></div>'; }).join('')+'</div>'
+     :'<div class="nonotes">لم يسجّل المعلمون ملاحظات إضافية على الطالب هذا الشهر.</div>')+'</div>';
 
   var signs=[['النائب الأكاديمي',s.vp||''],['النائب الإداري',s.avp||'ناصر جاسم الهيل'],['مدير المدرسة',s.mgr||'']]
     .map(function(x){return '<div class="sg"><div class="st">'+x[0]+'</div><div class="sn">'+E(x[1])+'</div><div class="sl"></div></div>';}).join('');
   var schName=s.schName||'مدرسة حمزة بن عبد المطلب الإعدادية للبنين';
 
-  var p1='<section class="page"><div class="topline"></div>'
+  var p1='<section class="page"><div class="topline"></div><div class="pc">'
     +'<div class="hd"><img src="'+PR_HEADER_IMG+'"></div>'
     +'<div class="band"><div><div class="t1">التقرير الشهري للأداء الأكاديمي والسلوكي</div>'
     +'<div class="t2">'+(year?'العام الدراسي '+E(year):E(schName))+'</div></div><div class="mchip">شهر '+E(month)+'</div></div>'
@@ -3743,25 +3767,29 @@ function PR_buildHTML(student){
     +'<div class="rc s"><h4><span class="ic">✓</span>نقاط القوة</h4><ul>'+li(R.s)+'</ul></div>'
     +'<div class="rc i"><h4><span class="ic">!</span>جوانب تحتاج إلى متابعة</h4><ul>'+li(R.i)+'</ul></div>'
     +'<div class="rc r"><h4><span class="ic">★</span>توصيات لولي الأمر</h4><ul>'+li(R.r)+'</ul></div></div></div>'
-    +'<div class="foot"><span>'+E(schName)+' · وزارة التربية والتعليم والتعليم العالي – دولة قطر</span><span>صفحة 1 من 2</span></div></section>';
+    +'</div><div class="foot"><span>'+E(schName)+' · وزارة التربية والتعليم والتعليم العالي – دولة قطر</span><span>صفحة 1 من 2</span></div></section>';
 
-  var p2='<section class="page"><div class="topline"></div>'
+  var p2='<section class="page"><div class="topline"></div><div class="pc">'
     +'<div class="ph"><div><div class="n">'+E(student.name)+'</div><div class="m">الصف '+E(student.class)+' · التقرير الشهري — '+E(month)+'</div></div><img src="'+PR_HEADER_IMG+'"></div>'
     +'<div class="sec"><div class="sh"><span class="bar"></span><h3>التفاصيل الأكاديمية لكل مادة</h3></div>'
-    +'<table><thead><tr>'+th+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+(nColsTotal+2)+'" class="abs">لم يتم رصد بيانات هذا الطالب بعد</td></tr>')+'</tbody></table></div>'
-    +(discHTML?'<div class="sec"><div class="sh"><span class="bar"></span><h3>الانضباط المدرسي والتربية البدنية</h3></div>'+discHTML+(extra?'<div class="extra"><b>ملاحظات:</b> '+E(extra)+'</div>':'')+'</div>':'')
+    +'<table><thead><tr>'+th+'</tr></thead><tbody>'+(rows||'<tr><td colspan="'+(nColsTotal+1)+'" class="abs">لم يتم رصد بيانات هذا الطالب بعد</td></tr>')+'</tbody></table></div>'
+    +(discHTML?'<div class="sec"><div class="sh"><span class="bar"></span><h3>الانضباط المدرسي والتربية البدنية</h3></div>'+discHTML+'</div>':'')+notesHTML
     +'<div class="sec card"><div class="sh"><span class="bar"></span><h3>دليل قراءة التقرير</h3></div><div class="legend" style="justify-content:flex-start;margin-bottom:2mm">'+legend+'</div>'
     +'<div class="guide"><div><b>النسبة في كل مادة:</b> مجموع البنود الرقمية مقسومًا على الدرجة الكاملة لها.<br><b>الواجبات الإلكترونية:</b> الواجبات المنجزة على منصة قطر للتعليم.<br><b>التقييمات:</b> الاختبارات القصيرة والأنشطة التقويمية خلال الشهر.</div>'
     +'<div><b>منصة قطر للتعليم:</b> «متابع» تعني دخول الطالب للمنصة وإنجاز المطلوب بانتظام.<br><b>السلوك الصفي:</b> تقدير المعلم لانضباط الطالب ومشاركته داخل الحصة.<br><b>الخط المتقطع في الرسم:</b> متوسط طلاب الصف في المادة نفسها.</div></div></div>'
     +'<div class="sec"><div class="signs">'+signs+'</div>'
     +'<div style="text-align:center;font-size:8.5pt;color:#6B6165;margin-top:3mm">تاريخ الإصدار: '+E(issue)+' · نشكر لكم تعاونكم الدائم، فشراكتكم أساس نجاح أبنائنا.</div></div>'
-    +'<div class="foot"><span>تقرير خاص بولي أمر الطالب</span><span>صفحة 2 من 2</span></div></section>';
+    +'</div><div class="foot"><span>تقرير خاص بولي أمر الطالب</span><span>صفحة 2 من 2</span></div></section>';
 
   var drawJS='<script>(function(){function arc(cv,half){var x=cv.getContext("2d"),w=cv.width,h=cv.height,f=Math.max(0,Math.min(1,parseFloat(cv.dataset.f)||0)),c=cv.dataset.c;'
     +'var lw=half?w*0.085:w*0.11,cx=w/2,cy=half?h-lw/2-2:h/2,r=half?(w/2-lw/2-2):(w/2-lw/2-2);x.lineCap="round";x.lineWidth=lw;'
     +'var a0=half?Math.PI:-Math.PI/2,span=half?Math.PI:2*Math.PI;x.strokeStyle="#EEE7E3";x.beginPath();x.arc(cx,cy,r,a0,a0+span);x.stroke();'
     +'if(f>0){x.strokeStyle=c;x.beginPath();x.arc(cx,cy,r,a0,a0+span*Math.max(f,0.01));x.stroke();}}'
-    +'document.querySelectorAll("canvas.pr-ring").forEach(function(c){arc(c,false)});document.querySelectorAll("canvas.pr-gauge").forEach(function(c){arc(c,true)});})();<\/script>';
+    +'document.querySelectorAll("canvas.pr-ring").forEach(function(c){arc(c,false)});document.querySelectorAll("canvas.pr-gauge").forEach(function(c){arc(c,true)});'
+    +'window.PR_fit=function(){document.querySelectorAll(".page").forEach(function(pg){var pc=pg.querySelector(".pc"),ft=pg.querySelector(".foot");if(!pc||!ft)return;'
+    +'pc.style.transform="";pc.style.width="";var lim=ft.getBoundingClientRect().top-6,k=1;'
+    +'while(pc.getBoundingClientRect().bottom>lim&&k>0.74){k=Math.round((k-0.02)*100)/100;pc.style.transformOrigin="top right";pc.style.transform="scale("+k+")";pc.style.width=(100/k)+"%";}});};'
+    +'PR_fit();if(document.fonts&&document.fonts.ready)document.fonts.ready.then(PR_fit);})();<\/script>';
 
   return '<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="UTF-8"><title>'+E(student.name)+'</title>'+PR_FONT_HTML
     +'<style>'+PR_css()+'</style></head><body>'+p1+p2+drawJS+'</body></html>';
@@ -3818,6 +3846,7 @@ async function PR_pdfBlob(student){
     doc.open(); doc.write(html); doc.close();
     await new Promise(function(r){ setTimeout(r,250); });
     try{ if(doc.fonts&&doc.fonts.ready) await Promise.race([doc.fonts.ready,new Promise(function(r){setTimeout(r,4000);})]); }catch(e){}
+    try{ if(iframe.contentWindow.PR_fit) iframe.contentWindow.PR_fit(); }catch(e){}
     var imgs=[].slice.call(doc.images); await Promise.all(imgs.map(function(im){ return im.complete?0:new Promise(function(r){im.onload=im.onerror=r;}); }));
     var pdf=new window.jspdf.jsPDF({orientation:'portrait',unit:'mm',format:'a4',compress:true});
     var pages=doc.querySelectorAll('.page');
