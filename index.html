@@ -3452,13 +3452,15 @@ function PR_collect(student){
   subjects.sort(function(a,b){ return PR_subjIdx(a.subject)-PR_subjIdx(b.subject); });
   // حساب النسبة لكل مادة من البنود الرقمية
   subjects.forEach(function(s){
-    s.nums=[]; s.sels=[]; var tot=0, got=0, any=false;
+    s.nums=[]; s.sels=[]; s.invalid=[]; var tot=0, got=0, any=false;
     s.items.forEach(function(it,i){
       var raw=s.scores[i]; var v=(raw===''||raw==null)?null:parseFloat(raw);
       if(it.type==='number'){
         var mx=parseFloat(it.max)||0; tot+=mx;
-        if(v!=null&&!isNaN(v)){ any=true; got+=Math.max(0,Math.min(v,mx)); }
-        s.nums.push({name:it.name, v:(v!=null&&!isNaN(v))?v:null, max:mx});
+        var bad=(raw!==''&&raw!=null)&&(isNaN(v)||v<0||v>mx);
+        if(bad){ s.invalid.push({name:it.name, raw:String(raw)}); any=true; }
+        else if(v!=null&&!isNaN(v)){ any=true; got+=v; }
+        s.nums.push({name:it.name, v:(!bad&&v!=null&&!isNaN(v))?v:null, max:mx, bad:bad, raw:bad?String(raw):''});
       } else {
         s.sels.push({name:it.name, v:(raw==null?'':String(raw)).trim()});
       }
@@ -3471,6 +3473,17 @@ function PR_collect(student){
   var vals=subjects.filter(function(s){return s.pct!=null;}).map(function(s){return s.pct;});
   var avg = vals.length ? vals.reduce(function(a,b){return a+b;},0)/vals.length : null;
   return {student:student, subjects:subjects, pe:pe, admin:admin, avg:avg};
+}
+
+// بصمة بيانات التقرير: تتغير إذا تغيّر أي شيء يظهر في تقرير الطالب
+function PR_hash(str){ var h1=0xdeadbeef, h2=0x41c6ce57; for(var i=0;i<str.length;i++){ var ch=str.charCodeAt(i);
+  h1=Math.imul(h1^ch,2654435761); h2=Math.imul(h2^ch,1597334677); }
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+  h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return (4294967296*(2097151&h2)+(h1>>>0)).toString(36).toUpperCase(); }
+function PR_fingerprint(student){
+  var d=PR_collect(student), pick=function(x){ return x?[x.subject,x.teachers,x.status,x.note,x.scores]:null; };
+  return PR_hash(JSON.stringify([student.id,student.name,student.class,d.subjects.map(pick),pick(d.pe),pick(d.admin)]));
 }
 
 // متوسطات الصف (مع ذاكرة مؤقتة أثناء التصدير الجماعي)
@@ -3707,6 +3720,7 @@ function PR_buildHTML(student){
     var note='';
     if(x.absent) return '<tr>'+sub+'<td colspan="'+nColsTotal+'" class="abs">'+E(x.status)+' — لم يُقيَّم هذا الشهر</td></tr>';
     var cells=numCols.map(function(c,k){ var n=x.nums[k];
+      if(n&&n.bad) return '<td><span class="score low" title="قيمة غير صالحة"><b>!</b><i> غير صالحة</i></span></td>';
       if(!n||n.v==null) return '<td><span class="dash">—</span></td>';
       var f=n.max?n.v/n.max:0, cl=f>=1?'full':(f>=0.6?'mid':'low');
       return '<td><span class="score '+cl+'"><b>'+PR_fmt(n.v)+'</b><i>/'+n.max+'</i></span></td>'; }).join('');
@@ -3856,7 +3870,8 @@ async function PR_pdfBlob(student){
       if(i>0) pdf.addPage('a4','portrait');
       pdf.addImage(cv.toDataURL('image/jpeg',0.85),'JPEG',0,0,210,297,undefined,'FAST');
     }
-    pdf.setProperties({title:'التقرير الشهري - '+student.name, subject:'تقرير ولي الأمر', creator:'نظام الرصد المدرسي'});
+    pdf.setProperties({title:'التقرير الشهري - '+student.name, subject:'تقرير ولي الأمر', creator:'نظام الرصد المدرسي',
+      keywords:'ID:'+student.id+' CLS:'+student.class+' FP:'+PR_fingerprint(student)});
     return pdf.output('blob');
   } finally { iframe.remove(); }
 }
@@ -3936,7 +3951,7 @@ exportClassReports = async function(cls){
     try{
       var blob=await PR_pdfBlob(st);
       zip.file(folder+'/'+fName, blob);
-      list.push({'رقم الطالب':st.id,'اسم الطالب':st.name,'الصف':st.class,'رقم الهاتف':st.phone||'','اسم الملف':fName,'رابط التقرير':'','نص الرسالة':''});
+      list.push({'رقم الطالب':st.id,'اسم الطالب':st.name,'الصف':st.class,'رقم الهاتف':st.phone||'','اسم الملف':fName,'رابط التقرير':'','نص الرسالة':'','بصمة البيانات':PR_fingerprint(st),'تاريخ التصدير':new Date().toLocaleString('en-GB')});
     }catch(e){ console.warn('PDF error for '+st.name,e); list.push({'رقم الطالب':st.id,'اسم الطالب':st.name,'الصف':st.class,'رقم الهاتف':st.phone||'','اسم الملف':'❌ فشل التوليد','رابط التقرير':'','نص الرسالة':''}); }
     await new Promise(function(r){ setTimeout(r,30); });
   }
@@ -3944,7 +3959,7 @@ exportClassReports = async function(cls){
   set('_expMsg','🗜️ جاري ضغط الملفات...');
   try{
     if(typeof XLSX!=='undefined'){
-      var ws=XLSX.utils.json_to_sheet(list); ws['!cols']=[{wch:14},{wch:32},{wch:8},{wch:12},{wch:40},{wch:45},{wch:60}];
+      var ws=XLSX.utils.json_to_sheet(list); ws['!cols']=[{wch:14},{wch:32},{wch:8},{wch:12},{wch:40},{wch:45},{wch:60},{wch:16},{wch:20}];
       ws['!views']=[{RTL:true}]; var wb=XLSX.utils.book_new(); wb.Workbook={Views:[{RTL:true}]};
       XLSX.utils.book_append_sheet(wb,ws,'قائمة الإرسال');
       zip.file('التقارير الشهرية - '+month+'/قائمة_الإرسال.xlsx', XLSX.write(wb,{bookType:'xlsx',type:'array'}));
@@ -3959,6 +3974,250 @@ exportClassReports = async function(cls){
 // توافق مع الاستدعاءات القديمة
 _generateStudentPDF = PR_pdfBlob;
 _buildReportHTML = PR_buildHTML;
+
+
+// =====================================================================
+//  مركز إرسال التقارير — فحص الرصد، الروابط، وقائمة الإرسال النهائية
+// =====================================================================
+var SC_DEFAULT_TPL = 'السيد ولي أمر الطالب\n{الاسم} الصف {الصف}\nتهديكم مدرسة حمزة بن عبد المطلب أطيب التحايا ونرفق لكم رابط التقرير السلوكي والأكاديمي الثاني نوفمبر -2026\n{الرابط}\nإدارة المدرسة';
+var SC = { check:null, links:null, file:'' };
+
+function SC_tpl(){ try{ return localStorage.getItem('pr_msg_tpl') || SC_DEFAULT_TPL; }catch(e){ return SC_DEFAULT_TPL; } }
+function SC_setTpl(t){ try{ localStorage.setItem('pr_msg_tpl', t); }catch(e){} }
+function SC_norm(s){ return String(s==null?'':s).normalize('NFC').replace(/[\u200b-\u200f\u202a-\u202e\ufeff]/g,'').replace(/\s+/g,' ').trim(); }
+function SC_phone(p){ return String(p==null?'':p).replace(/\D/g,'').replace(/^974(?=\d{8}$)/,''); }
+function SC_phoneOK(p){ return /^[3567]\d{7}$/.test(SC_phone(p)); }
+function SC_msg(tpl, st, link){ return tpl.split('{الاسم}').join(String(st.name).trim()).split('{الصف}').join(st.class).split('{الرابط}').join(link); }
+function SC_seg(n){ return n<=70?1:Math.ceil(n/67); }
+function SC_linkKind(l){
+  l=String(l||'').trim();
+  if(!l) return {k:'none', m:'لا يوجد رابط'};
+  if(!/^https:\/\//i.test(l)) return {k:'bad', m:'الرابط لا يبدأ بـ https'};
+  if(/onedrive\.aspx|_layouts\/15/i.test(l) || l.length>300) return {k:'bad', m:'رابط منسوخ من شريط المتصفح وليس رابط مشاركة (طويل جداً للرسائل) — استخدم «مشاركة ← نسخ الرابط»'};
+  if(/sharepoint\.com\/:[a-z]:\/[gsr]\//i.test(l) || /1drv\.ms/i.test(l)) return {k:'ok', m:''};
+  if(/tinyurl\.com|bit\.ly|t\.ly|is\.gd|rb\.gy|cutt\.ly/i.test(l)) return {k:'warn', m:'رابط مختصر — تحقّق أنه يفتح تقرير الطالب الصحيح، وقد تحجبه بعض شركات الاتصالات'};
+  return {k:'warn', m:'صيغة رابط غير معتادة — افتحه للتحقق'};
+}
+
+// ---------------------------------------------------------------- واجهة المركز
+function SC_open(){
+  if(document.getElementById('scOv')) return;
+  var M=PR_MAROON;
+  var ov=document.createElement('div'); ov.id='scOv';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(20,10,15,.6);z-index:99990;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:20px 10px;direction:rtl;font-family:Cairo,Tajawal,sans-serif';
+  ov.innerHTML='<div style="background:#fff;border-radius:16px;width:min(1100px,100%);box-shadow:0 24px 80px rgba(0,0,0,.35);overflow:hidden">'
+   +'<div style="background:'+M+';color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center">'
+   +'<div><div style="font-size:17px;font-weight:900">📨 مركز إرسال التقارير لأولياء الأمور</div><div style="font-size:11.5px;opacity:.85">فحص الرصد ← تصدير التقارير ← استيراد الروابط ← قائمة الإرسال النهائية</div></div>'
+   +'<button onclick="SC_close()" style="background:rgba(255,255,255,.15);color:#fff;border:none;border-radius:8px;padding:6px 14px;cursor:pointer;font-family:inherit;font-weight:800">✕ إغلاق</button></div>'
+   +'<div id="scTabs" style="display:flex;gap:4px;padding:10px 14px 0;border-bottom:1px solid #eee;flex-wrap:wrap"></div>'
+   +'<div id="scBody" style="padding:16px 18px 22px;min-height:300px"></div></div>';
+  document.body.appendChild(ov);
+  SC_tab(1);
+}
+function SC_close(){ var o=document.getElementById('scOv'); if(o) o.remove(); }
+function SC_tab(n){
+  var T=[[1,'① فحص الرصد'],[2,'② تصدير التقارير'],[3,'③ استيراد الروابط'],[4,'④ قائمة الإرسال']];
+  document.getElementById('scTabs').innerHTML=T.map(function(t){ var on=t[0]===n;
+    return '<button onclick="SC_tab('+t[0]+')" style="border:none;border-radius:10px 10px 0 0;padding:9px 16px;cursor:pointer;font-family:inherit;font-weight:800;font-size:13px;background:'+(on?PR_MAROON:'#f5f0f2')+';color:'+(on?'#fff':'#5b4a50')+'">'+t[1]+'</button>'; }).join('');
+  var b=document.getElementById('scBody');
+  if(n===1) b.innerHTML=SC_view1(); if(n===2) b.innerHTML=SC_view2(); if(n===3) b.innerHTML=SC_view3(); if(n===4) b.innerHTML=SC_view4();
+  if(n===4) SC_preview();
+}
+var SC_btn='border:none;border-radius:9px;padding:9px 18px;cursor:pointer;font-family:inherit;font-weight:800;font-size:13px;';
+function SC_note(t,c){ c=c||'#6b7280'; return '<div style="font-size:12.5px;color:'+c+';line-height:1.8;margin:6px 0 12px">'+t+'</div>'; }
+function SC_badge(k){ var m={err:['#FBE4E2','#B42318','خطأ'],warn:['#FBF0DA','#8A5600','تنبيه'],info:['#E4EEF9','#2563A6','معلومة'],ok:['#E3F4EC','#13795B','سليم']}[k];
+  return '<span style="background:'+m[0]+';color:'+m[1]+';border-radius:999px;padding:1px 9px;font-size:11px;font-weight:800;white-space:nowrap">'+m[2]+'</span>'; }
+function SC_table(rows, cols){
+  if(!rows.length) return '<div style="text-align:center;color:#13795B;font-weight:800;padding:18px;background:#F1F8F4;border-radius:10px">✅ لا توجد ملاحظات</div>';
+  var h='<div style="max-height:420px;overflow:auto;border:1px solid #eee;border-radius:10px"><table style="width:100%;border-collapse:collapse;font-size:12px">'
+    +'<thead><tr>'+cols.map(function(c){return '<th style="position:sticky;top:0;background:#7A1F3D;color:#fff;padding:7px;text-align:right;white-space:nowrap">'+c[1]+'</th>';}).join('')+'</tr></thead><tbody>';
+  rows.slice(0,1500).forEach(function(r,i){ h+='<tr style="background:'+(i%2?'#fcfafa':'#fff')+'">'+cols.map(function(c){ var v=r[c[0]];
+    return '<td style="padding:6px 7px;border-bottom:1px solid #f2eded;vertical-align:top">'+(c[0]==='level'?SC_badge(v):PR_esc(v==null?'':v))+'</td>'; }).join('')+'</tr>'; });
+  return h+'</tbody></table></div>'+(rows.length>1500?SC_note('يُعرض أول 1500 سطر — كل السطور موجودة في ملف Excel'):'');
+}
+function SC_summary(rows){
+  var c={err:0,warn:0,info:0}; rows.forEach(function(r){ c[r.level]=(c[r.level]||0)+1; });
+  var box=function(n,l,bg,fg){ return '<div style="flex:1;min-width:120px;background:'+bg+';border-radius:12px;padding:10px 14px"><div style="font-size:22px;font-weight:900;color:'+fg+'">'+n+'</div><div style="font-size:12px;color:#4b3f44;font-weight:700">'+l+'</div></div>'; };
+  return '<div style="display:flex;gap:10px;margin:10px 0 14px;flex-wrap:wrap">'+box(c.err,'أخطاء يجب تصحيحها','#FBE4E2','#B42318')+box(c.warn,'تنبيهات للمراجعة','#FBF0DA','#8A5600')+box(c.info,'معلومات','#E4EEF9','#2563A6')+'</div>';
+}
+function SC_xlsx(sheets, name){
+  var wb=XLSX.utils.book_new(); wb.Workbook={Views:[{RTL:true}]};
+  sheets.forEach(function(sh){ var ws=XLSX.utils.json_to_sheet(sh.rows.length?sh.rows:[{'—':'لا توجد بيانات'}]); ws['!cols']=sh.cols||[]; ws['!views']=[{RTL:true}]; XLSX.utils.book_append_sheet(wb,ws,sh.name); });
+  PR_download(new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/octet-stream'}), name);
+}
+
+// ---------------------------------------------------------------- ① فحص الرصد
+function SC_view1(){
+  var h=SC_note('يفحص بيانات الرصد لجميع الطلاب <b>قبل التصدير</b>: درجات خارج النطاق، مواد غير مرصودة أو ناقصة، أرقام هواتف مفقودة أو غير صالحة، وإسناد المعلمين للصفوف.');
+  h+='<button style="'+SC_btn+'background:'+PR_MAROON+';color:#fff" onclick="SC_runCheck()">🔍 بدء الفحص</button>';
+  if(SC.check){
+    h+=SC_summary(SC.check)+'<div style="margin-bottom:10px"><button style="'+SC_btn+'background:#f3f4f6;color:#374151" onclick="SC_exportCheck()">⬇️ تحميل نتيجة الفحص Excel</button></div>';
+    h+=SC_table(SC.check,[['level','المستوى'],['cls','الصف'],['name','الطالب'],['subject','المادة / البند'],['issue','الملاحظة'],['who','المسؤول عن التصحيح']]);
+  }
+  return h;
+}
+function SC_runCheck(){
+  var out=[], add=function(level,st,subject,issue,who){ out.push({level:level,cls:st?st.class:'',name:st?st.name:'',id:st?st.id:'',subject:subject||'',issue:issue,who:who||''}); };
+  var studs=(DB.students||[]).slice().sort(function(a,b){return (a.class||'').localeCompare(b.class||'')||(a.name||'').localeCompare(b.name||'','ar');});
+  // إسناد المعلمين
+  var map={}, classes={};
+  studs.forEach(function(s){ classes[s.class]=1; });
+  (DB.teachers||[]).forEach(function(t){ (t.classes||[]).forEach(function(c){ var k=c+'|'+(t.subject||'').trim(); (map[k]=map[k]||[]).push(t.name); }); });
+  var subjects={}; (DB.teachers||[]).forEach(function(t){ subjects[(t.subject||'').trim()]=1; });
+  Object.keys(classes).sort().forEach(function(c){
+    Object.keys(subjects).forEach(function(sub){ var v=map[c+'|'+sub];
+      if(v&&v.length>1) add('warn',{class:c,name:'—'},sub,'المادة مسندة لأكثر من معلم في هذا الصف: '+v.join(' / '),'لوحة الإدارة — حسابات المعلمين'); });
+    if(!(DB.staff||[]).some(function(s){return (s.classes||[]).includes(c);})) add('warn',{class:c,name:'—'},'الإدارة','لا يوجد إداري مسند لهذا الصف','لوحة الإدارة — حسابات الإداريين');
+  });
+  // الهواتف المكررة
+  var phones={}; studs.forEach(function(s){ var p=SC_phone(s.phone); if(p) (phones[p]=phones[p]||[]).push(s); });
+  studs.forEach(function(st){
+    if(!st.id) add('err',st,'','الطالب بلا رقم شخصي','سجل القيد');
+    if(!SC_phone(st.phone)) add('err',st,'رقم الهاتف','لا يوجد رقم هاتف لولي الأمر','سجل القيد');
+    else if(!SC_phoneOK(st.phone)) add('err',st,'رقم الهاتف','رقم الهاتف غير صالح: '+st.phone,'سجل القيد');
+    var d=PR_collect(st);
+    if(!d.subjects.length) add('err',st,'','لا توجد مواد مسندة لصف الطالب','لوحة الإدارة');
+    d.subjects.forEach(function(s){
+      var tn=s.teachers.join(' / ');
+      s.invalid.forEach(function(iv){ add('err',st,PR_short(s.subject)+' — '+iv.name,'قيمة غير صالحة: «'+iv.raw+'» (خارج النطاق)، ولن تُحتسب في النسبة',tn); });
+      if(s.absent) return;
+      var filled=s.nums.filter(function(n){return n.v!=null||n.bad;}).length;
+      if(s.nums.length && filled===0) add('warn',st,PR_short(s.subject),'المادة غير مرصودة (ستظهر «—» في التقرير)',tn);
+      else if(filled<s.nums.length) add('warn',st,PR_short(s.subject),'رصد ناقص: '+s.nums.filter(function(n){return n.v==null&&!n.bad;}).map(function(n){return n.name;}).join('، '),tn);
+    });
+    var p=SC_phone(st.phone);
+    if(p && phones[p].length>1){
+      var fam=function(n){ var w=String(n).trim().split(/\s+/); return w.slice(1).join(' '); };
+      var diff=phones[p].some(function(o){ return o!==st && fam(o.name).split(' ')[0]!==fam(st.name).split(' ')[0]; });
+      if(diff) add('info',st,'رقم الهاتف','الرقم '+p+' مسجّل أيضاً لـ: '+phones[p].filter(function(o){return o!==st;}).map(function(o){return o.name+' ('+o.class+')';}).join('، ')+' — تأكّد أنه صحيح','سجل القيد');
+    }
+  });
+  var ord={err:0,warn:1,info:2}; out.sort(function(a,b){ return ord[a.level]-ord[b.level] || a.cls.localeCompare(b.cls); });
+  SC.check=out; SC_tab(1);
+}
+function SC_exportCheck(){
+  var L={err:'خطأ',warn:'تنبيه',info:'معلومة'};
+  SC_xlsx([{name:'نتيجة فحص الرصد', rows:SC.check.map(function(r){return {'المستوى':L[r.level],'الصف':r.cls,'الرقم الشخصي':r.id,'الطالب':r.name,'المادة / البند':r.subject,'الملاحظة':r.issue,'المسؤول عن التصحيح':r.who};}),
+    cols:[{wch:8},{wch:7},{wch:14},{wch:32},{wch:30},{wch:60},{wch:30}]}], 'فحص_الرصد_'+new Date().toISOString().slice(0,10)+'.xlsx');
+}
+
+// ---------------------------------------------------------------- ② التصدير
+function SC_view2(){
+  return SC_note('يصدّر النظام ملف ZIP فيه تقارير PDF في مجلد واحد، ومعها <b>قائمة_الإرسال.xlsx</b>. تحمل القائمة لكل طالب <b>بصمة بيانات</b> تمثّل محتوى تقريره لحظة التصدير. عند استيراد الروابط يقارن النظام البصمة بالبيانات الحالية، فإن عدّل معلم درجةً بعد التصدير ينبّهك لإعادة تصدير تقرير ذلك الطالب.')
+   +SC_note('بعد التصدير: ارفع الملفات إلى OneDrive، ثم أنشئ روابط المشاركة يدوياً أو عبر Power Automate. وعند استبدال تقرير بعد التصحيح، ارفعه بالاسم نفسه واختر «استبدال»، فيبقى رابطه كما هو.','#7A1F3D')
+   +'<button style="'+SC_btn+'background:'+PR_MAROON+';color:#fff" onclick="_showExportDialog()">📥 تصدير التقارير PDF + قائمة الإرسال</button>';
+}
+
+// ---------------------------------------------------------------- ③ استيراد الروابط
+function SC_view3(){
+  var h=SC_note('ارفع ملف Excel يحتوي على الروابط. يمكن أن يكون: <b>قائمة الإرسال</b> المصدَّرة من النظام بعد تعبئة عمود «رابط التقرير»، أو <b>ملف الروابط</b> الناتج من Power Automate (عمود اسم الملف + عمود الرابط). يطابق النظام كل رابط بالطالب، ثم يتحقق من: الرقم الشخصي، والاسم والصف، ورقم الهاتف، وصيغة الرابط، وعدم تكراره، وبصمة البيانات.');
+  h+='<label style="'+SC_btn+'background:'+PR_MAROON+';color:#fff;display:inline-block">📂 اختيار ملف الروابط<input type="file" accept=".xlsx,.xls,.csv" style="display:none" onchange="SC_importLinks(this.files[0])"></label>';
+  if(SC.links){
+    h+='<div style="margin-top:10px;font-size:12.5px;color:#374151">الملف: <b>'+PR_esc(SC.file)+'</b> — طُوبق <b>'+SC.links.matched+'</b> من <b>'+SC.links.total+'</b> طالب</div>';
+    h+=SC_summary(SC.links.issues);
+    h+=SC_table(SC.links.issues,[['level','المستوى'],['cls','الصف'],['name','الطالب'],['subject','البند'],['issue','الملاحظة']]);
+    h+='<div style="margin-top:12px"><button style="'+SC_btn+'background:#13795B;color:#fff" onclick="SC_tab(4)">التالي: قائمة الإرسال ←</button></div>';
+  }
+  return h;
+}
+function SC_importLinks(file){
+  if(!file) return; SC.file=file.name;
+  var rd=new FileReader();
+  rd.onload=function(e){
+    try{
+      var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      var rows=[]; wb.SheetNames.forEach(function(n){ rows=rows.concat(XLSX.utils.sheet_to_json(wb.Sheets[n],{defval:'',raw:false})); });
+      if(!rows.length){ toast('❌ الملف فارغ','err'); return; }
+      var keys=Object.keys(rows[0]);
+      var find=function(re){ return keys.find(function(k){ return re.test(k); }); };
+      var kLink=find(/رابط|link|url/i) || keys.find(function(k){ return rows.some(function(r){ return /^https?:\/\//i.test(String(r[k])); }); });
+      var kFile=find(/اسم الملف|^name$|file/i) || keys.find(function(k){ return rows.some(function(r){ return /\.pdf\s*$/i.test(String(r[k])); }); });
+      var kId=find(/رقم الطالب|الرقم الشخصي|^id$/i), kPh=find(/^رقم الهاتف$|phone/i), kFp=find(/بصمة/);
+      if(!kLink){ toast('❌ لم أجد عمود الروابط في الملف','err'); return; }
+      SC_validateLinks(rows,{link:kLink,file:kFile,id:kId,phone:kPh,fp:kFp});
+    }catch(ex){ console.error(ex); toast('❌ تعذّر قراءة الملف: '+ex.message,'err'); }
+  };
+  rd.readAsArrayBuffer(file);
+}
+function SC_validateLinks(rows,K){
+  var issues=[], add=function(level,st,subject,issue){ issues.push({level:level,cls:st?st.class:(subject==='—'?'':''),name:st?st.name:'',id:st?st.id:'',subject:subject,issue:issue}); };
+  var studs=DB.students||[], byId={}, byFile={};
+  studs.forEach(function(s){ byId[String(s.id).trim()]=s; byFile[SC_norm(PR_fileName(s))]=s; });
+  var res={}, linkCount={};
+  rows.forEach(function(r,i){
+    var link=String(r[K.link]||'').trim(); if(!link && !(K.file&&r[K.file]) && !(K.id&&r[K.id])) return;
+    var st=null, how='';
+    if(K.id && r[K.id] && byId[String(r[K.id]).trim()]){ st=byId[String(r[K.id]).trim()]; how='id'; }
+    else if(K.file && byFile[SC_norm(r[K.file])]){ st=byFile[SC_norm(r[K.file])]; how='file'; }
+    if(!st){ add('err',null,'سطر '+(i+2),'لا يطابق أي طالب في النظام: '+(K.file?r[K.file]:'')+(K.id?' '+r[K.id]:'')); return; }
+    if(res[st.id]){ add('err',st,'السطر','الطالب مكرر في الملف'); return; }
+    res[st.id]={st:st,link:link,row:r};
+    if(link) linkCount[link]=(linkCount[link]||0)+1;
+    if(K.file && r[K.file] && SC_norm(r[K.file])!==SC_norm(PR_fileName(st))) add('err',st,'اسم الملف','اسم الملف «'+r[K.file]+'» لا يطابق الاسم الحالي «'+PR_fileName(st)+'» — تغيّر الاسم أو الصف بعد التصدير');
+    if(K.phone && r[K.phone] && SC_phone(r[K.phone])!==SC_phone(st.phone)) add('warn',st,'رقم الهاتف','الرقم في الملف '+r[K.phone]+' يختلف عن النظام '+st.phone+' — سيُعتمد رقم النظام');
+    if(K.fp && r[K.fp] && String(r[K.fp]).trim()!==PR_fingerprint(st)) add('err',st,'بصمة البيانات','تغيّرت بيانات الطالب بعد تصدير تقريره — أعد تصدير تقريره وارفعه بالاسم نفسه (استبدال) فيبقى الرابط');
+  });
+  studs.forEach(function(st){
+    var x=res[st.id];
+    if(!x){ add('err',st,'الرابط','الطالب غير موجود في ملف الروابط'); return; }
+    var lk=SC_linkKind(x.link);
+    if(lk.k==='none') add('err',st,'الرابط',lk.m);
+    else if(lk.k==='bad') add('err',st,'الرابط',lk.m);
+    else if(lk.k==='warn') add('warn',st,'الرابط',lk.m);
+    if(x.link && linkCount[x.link]>1) add('err',st,'الرابط','الرابط نفسه مستخدم لأكثر من طالب');
+    if(!SC_phoneOK(st.phone)) add('err',st,'رقم الهاتف','رقم هاتف ولي الأمر غير صالح أو مفقود في النظام');
+  });
+  var ord={err:0,warn:1,info:2}; issues.sort(function(a,b){ return ord[a.level]-ord[b.level] || String(a.cls).localeCompare(String(b.cls)); });
+  SC.links={res:res,issues:issues,total:studs.length,matched:Object.keys(res).length};
+  SC_tab(3);
+  toast('✅ تم فحص ملف الروابط','ok');
+}
+
+// ---------------------------------------------------------------- ④ قائمة الإرسال
+function SC_view4(){
+  var h=SC_note('اكتب نص الرسالة مستخدماً المتغيرات: <b>{الاسم}</b> و<b>{الصف}</b> و<b>{الرابط}</b>. يُحفظ النص في هذا المتصفح.');
+  h+='<textarea id="scTpl" oninput="SC_setTpl(this.value);SC_preview()" style="width:100%;min-height:130px;border:1.5px solid #e6d3db;border-radius:10px;padding:10px;font-family:inherit;font-size:13.5px;line-height:1.8;direction:rtl">'+PR_esc(SC_tpl())+'</textarea>';
+  h+='<div style="display:flex;gap:8px;margin:6px 0 14px"><button style="'+SC_btn+'background:#f3f4f6;color:#374151;padding:6px 12px;font-size:12px" onclick="SC_setTpl(SC_DEFAULT_TPL);SC_tab(4)">↺ النص الافتراضي</button></div>';
+  h+='<div id="scPrev"></div>';
+  if(!SC.links) h+=SC_note('⚠️ لم تستورد ملف الروابط بعد (الخطوة ③).','#B42318');
+  else h+='<button style="'+SC_btn+'background:'+PR_MAROON+';color:#fff" onclick="SC_exportFinal()">⬇️ إصدار قائمة الإرسال النهائية Excel</button>';
+  return h;
+}
+function SC_preview(){
+  var el=document.getElementById('scPrev'); if(!el) return;
+  var st=(DB.students||[])[0]; if(!st){ el.innerHTML=''; return; }
+  var x=SC.links&&SC.links.res[st.id], link=(x&&x.link)||'https://qatareducation-my.sharepoint.com/:b:/g/personal/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  var m=SC_msg(SC_tpl(),st,link);
+  el.innerHTML='<div style="background:#F7F1F4;border-radius:12px;padding:12px 14px;margin-bottom:14px"><div style="font-size:12px;font-weight:800;color:#7A1F3D;margin-bottom:6px">معاينة — '+PR_esc(st.name)+'</div>'
+    +'<div style="white-space:pre-wrap;font-size:13px;line-height:1.8;background:#fff;border-radius:10px;padding:10px;word-break:break-all">'+PR_esc(m)+'</div>'
+    +'<div style="font-size:12px;color:#6b7280;margin-top:6px">'+m.length+' حرفاً — '+SC_seg(m.length)+' أجزاء SMS لكل رسالة</div></div>';
+}
+function SC_exportFinal(){
+  var tpl=SC_tpl(); if(tpl.indexOf('{الرابط}')<0){ toast('❌ نص الرسالة لا يحتوي على {الرابط}','err'); return; }
+  var errBy={}; SC.links.issues.forEach(function(i){ if(i.level==='err'&&i.id) (errBy[i.id]=errBy[i.id]||[]).push(i.subject+': '+i.issue); });
+  var warnBy={}; SC.links.issues.forEach(function(i){ if(i.level==='warn'&&i.id) (warnBy[i.id]=warnBy[i.id]||[]).push(i.subject+': '+i.issue); });
+  var ready=[], hold=[];
+  (DB.students||[]).slice().sort(function(a,b){return (a.class||'').localeCompare(b.class||'')||(a.name||'').localeCompare(b.name||'','ar');}).forEach(function(st){
+    var x=SC.links.res[st.id], link=x?x.link:'', ph=SC_phone(st.phone), m=link?SC_msg(tpl,st,link):'';
+    var row={'رقم الطالب':String(st.id),'اسم الطالب':st.name,'الصف':st.class,'رقم الهاتف':ph,'رقم الهاتف الدولي':ph?'974'+ph:'','اسم الملف':PR_fileName(st),'رابط التقرير':link,'نص الرسالة':m,'عدد الأحرف':m.length,'أجزاء SMS':m?SC_seg(m.length):'','ملاحظات':(warnBy[st.id]||[]).join(' | ')};
+    if(errBy[st.id]){ row['سبب الإيقاف']=errBy[st.id].join(' | '); hold.push(row); } else ready.push(row);
+  });
+  var cols=[{wch:14},{wch:32},{wch:7},{wch:11},{wch:14},{wch:40},{wch:50},{wch:70},{wch:9},{wch:9},{wch:50},{wch:60}];
+  var month=((DB.settings||{}).month||'').replace(/\s/g,'_');
+  SC_xlsx([{name:'قائمة الإرسال',rows:ready,cols:cols},{name:'تحتاج معالجة',rows:hold,cols:cols}], 'قائمة_الإرسال_'+(month||'نهائية')+'.xlsx');
+  toast('✅ جاهز للإرسال: '+ready.length+' — يحتاج معالجة: '+hold.length, hold.length?'warn':'ok');
+}
+
+// ---------------------------------------------------------------- زر المركز بجانب أزرار التصدير
+function SC_injectBtns(){
+  document.querySelectorAll('button[onclick="_showExportDialog()"], #_exportPDFBtn').forEach(function(b){
+    if(b.nextSibling && b.nextSibling.className==='sc-btn') return;
+    var n=document.createElement('button'); n.className='sc-btn'; n.textContent='📨 مركز الإرسال';
+    n.style.cssText=b.style.cssText+';background:'+PR_MAROON+';margin-right:6px'; n.onclick=SC_open;
+    b.parentNode.insertBefore(n,b.nextSibling);
+  });
+}
+setInterval(SC_injectBtns, 1500);
 
 </script>
 
